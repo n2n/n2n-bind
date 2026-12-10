@@ -15,9 +15,32 @@ use n2n\validation\lang\ValidationMessages;
 
 class UrlMapper extends SingleMapperAdapter {
     public function __construct(private bool $mandatory = false, private ?array $allowedSchemes = null,
-			private bool $schemeRequired = true, private ?int $maxlength = null) {
+			private bool $schemeRequired = true, private ?int $maxlength = null, private bool $lenient = true) {
 		ArgUtils::valArray($this->allowedSchemes, 'string', true);
     }
+
+	private function prepareValue(string $urlStr): string {
+		$urlStr = StringUtils::clean($urlStr);
+
+		if (!$this->lenient || empty($this->allowedSchemes)) {
+			return $urlStr;
+		}
+
+		// parse_url detected neither scheme nor host. The input may still be a bare host
+		// such as "example.com" or an IDN domain like "bücher.ch". If the leading segment
+		// looks like a host, validate it as one (with IDN encoding) before falling back to
+		// treating the input as a path.
+		$firstSegment = preg_split('![/?#]!', ltrim($urlStr, '/'), 2)[0];
+		if ($firstSegment === '' || !str_contains($firstSegment, '.')) {
+			return $urlStr;
+		}
+
+		$adjustedUrlStr = current($this->allowedSchemes) . '://' . ltrim($urlStr, '/');
+		if (is_string(filter_var(idn_to_ascii($adjustedUrlStr), FILTER_VALIDATE_URL))) {
+			return $adjustedUrlStr;
+		}
+		return $urlStr;
+	}
 
     protected function mapSingle(Bindable $bindable, BindBoundary $bindBoundary, MagicContext $magicContext): bool {
         $value = $this->readSafeValue($bindable, TypeConstraints::string(true));
@@ -25,7 +48,7 @@ class UrlMapper extends SingleMapperAdapter {
 		$url = null;
         if ($value !== null) {
 			try {
-				$url = Url::create(StringUtils::clean($value));
+				$url = Url::create($this->prepareValue($value), $this->lenient);
 			} catch (\InvalidArgumentException $e) {
 				$bindable->addError(ValidationMessages::url());
 				$bindable->setDirty(true);

@@ -13,13 +13,23 @@ use n2n\bind\err\UnresolvableBindableException;
 use n2n\bind\err\BindMismatchException;
 use n2n\util\attr\InvalidAttributeException;
 use n2n\util\attr\MissingAttributeFieldException;
+use n2n\validation\validator\impl\ValidationUtils;
 
 class UrlMapperTest extends TestCase {
-    function testAttrs() {
-        $sdm = new DataMap(['url1' => 'https://example.com', 'url2' => 'http://test.com', 'url3' => 'https://sub.example.com']);
+
+	/**
+	 * @throws MissingAttributeFieldException
+	 * @throws UnresolvableBindableException
+	 * @throws InvalidAttributeException
+	 * @throws BindMismatchException
+	 */
+	function testAttrs() {
+		$sdm = new DataMap(['url1' => 'https://example.com', 'url2' => 'http://test.com',
+				'url3' => 'https://sub.example.com', 'url4' => 'http://www.herbstmärit.ch/holeradio?p1=v1&p2=v2']);
         $tdm = new DataMap();
 
-        $result = Bind::attrs($sdm)->toAttrs($tdm)->props(['url1', 'url2', 'url3'], Mappers::url(true))
+        $result = Bind::attrs($sdm)->toAttrs($tdm)
+				->props(['url1', 'url2', 'url3', 'url4'], Mappers::url(true))
                 ->exec($this->getMockBuilder(MagicContext::class)->getMock());
 
         $this->assertTrue($result->isValid());
@@ -28,9 +38,39 @@ class UrlMapperTest extends TestCase {
         $this->assertEquals('https://example.com', (string) $tdm->req('url1'));
         $this->assertInstanceOf(Url::class, $tdm->req('url2'));
         $this->assertEquals('http://test.com', (string) $tdm->req('url2'));
-        $this->assertInstanceOf(Url::class, $tdm->req('url3'));
-        $this->assertEquals('https://sub.example.com', (string) $tdm->req('url3'));
+		$this->assertInstanceOf(Url::class, $tdm->req('url3'));
+		$this->assertEquals('https://sub.example.com', (string) $tdm->req('url3'));
+		$this->assertInstanceOf(Url::class, $tdm->req('url4'));
+		$this->assertEquals('http://www.herbstmärit.ch/holeradio?p1=v1&p2=v2', (string) $tdm->req('url4'));
     }
+
+
+	/**
+	 * @throws MissingAttributeFieldException
+	 * @throws UnresolvableBindableException
+	 * @throws InvalidAttributeException
+	 * @throws BindMismatchException
+	 */
+	function testLenient(): void {
+		$sdm = new DataMap(['url1' => 'bücher.ch', 'url2' => 'www.bücher.ch',
+				'url3' => 'bücher.ch/path', 'url4' => 'http://www.herbstmärit.ch/holeradio?p1=v 1&p2=v 2']);
+		$tdm = new DataMap();
+
+		$result = Bind::attrs($sdm)->toAttrs($tdm)
+				->props(['url1', 'url2', 'url3', 'url4'], Mappers::url(true))
+				->exec($this->getMockBuilder(MagicContext::class)->getMock());
+
+		$this->assertTrue($result->isValid());
+
+		$this->assertInstanceOf(Url::class, $tdm->req('url1'));
+		$this->assertEquals('https://bücher.ch', (string) $tdm->req('url1'));
+		$this->assertInstanceOf(Url::class, $tdm->req('url2'));
+		$this->assertEquals('https://www.bücher.ch', (string) $tdm->req('url2'));
+		$this->assertInstanceOf(Url::class, $tdm->req('url3'));
+		$this->assertEquals('https://bücher.ch/path', (string) $tdm->req('url3'));
+		$this->assertInstanceOf(Url::class, $tdm->req('url4'));
+		$this->assertEquals('http://www.herbstmärit.ch/holeradio?p1=v%201&p2=v%202', (string) $tdm->req('url4'));
+	}
 
 	/**
 	 * @throws BindTargetException

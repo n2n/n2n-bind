@@ -143,8 +143,8 @@ class Mappers {
 	 * @see https://docs.n2n.rocks/docs/n2n-bind/mappers/url
 	 */
 	static function url(bool $mandatory = false, ?array $allowedSchemas = ['https', 'http'], bool $schemeRequired = true,
-			int $maxLength = 2048): UrlMapper {
-		return new UrlMapper($mandatory, $allowedSchemas, $schemeRequired, $maxLength);
+			int $maxLength = 2048, bool $lenient = true): UrlMapper {
+		return new UrlMapper($mandatory, $allowedSchemas, $schemeRequired, $maxLength, $lenient);
 	}
 
 	/**
